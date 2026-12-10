@@ -22,5 +22,5 @@ window.BRIEFING_CONFIG = {
 
   // true = mostra na tela final um botão para baixar o SEU PDF (com o prompt).
   // Útil para testar. Coloque false antes de mandar o link para clientes.
-  mostrarPdfInterno: true
+  mostrarPdfInterno: false
 };
