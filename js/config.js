@@ -22,5 +22,9 @@ window.BRIEFING_CONFIG = {
 
   // true = mostra na tela final um botão para baixar o SEU PDF (com o prompt).
   // Útil para testar. Coloque false antes de mandar o link para clientes.
-  mostrarPdfInterno: false
+  mostrarPdfInterno: false,
+
+  // true = modo prévia (só para você visualizar): etapas clicáveis, nada obrigatório,
+  // nada é enviado e um botão leva direto ao orçamento. Deixe false no site dos clientes.
+  modoPrevia: false
 };

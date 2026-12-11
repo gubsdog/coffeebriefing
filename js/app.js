@@ -8,6 +8,19 @@
   const STEPS = B.STEPS;
   const N = STEPS.length;
   const KEY = "coffee-briefing-v2";
+  const PREVIA = !!C.modoPrevia; // só no artefato de visualização: navegação livre, sem validação e sem envio
+  // respostas de exemplo usadas na prévia para chegar no orçamento sem preencher tudo
+  const EXEMPLO = {
+    perfil: "pf", servicos: ["site"], nome: "Cliente de exemplo", email: "exemplo@email.com",
+    area: "Fotógrafa de família", trajetoria: "Exemplo", diferencial: "Exemplo", palavras: "leve, afetiva, verdadeira",
+    empresa: "Empresa de exemplo", segmento: "Serviços", oquefaz: "Exemplo", tempo: "1 a 3 anos",
+    objetivos: ["Conseguir mais clientes"], publico: "Exemplo", preco: "Intermediário",
+    site_tipo: "institucional", site_conteudo: "pronto",
+    id_escopo: "identidade", id_situacao: "Não tenho logo", id_nome: "Sim, está definido",
+    redes_modelo: "pacote", redes_qtd: "Até 5 peças", redes_mes: "8 por mês", redes_plat: ["Instagram"], redes_formatos: ["Posts"], redes_conteudo: "eu",
+    apr_tipo: "Comercial / vendas", apr_slides: "11 a 20", apr_conteudo: "Sim",
+    estilo: ["minimalista"], fonte: ["neutra"], paleta: ["neutros"], prazo: "1mes", confirmo: true
+  };
   const $ = s => document.querySelector(s);
   const card = $("#card");
   const tip = $("#tip");
@@ -112,7 +125,7 @@
   /* ---------- renderização ---------- */
   function renderSide() {
     $("#steps").innerHTML = STEPS.map((s, i) => {
-      const reach = i <= maxReached;
+      const reach = PREVIA || i <= maxReached;
       const done = reach && i !== cur && !Object.keys(errorsOf(i)).length && i < N - 1;
       const cls = i === cur ? "cur" : done ? "done" : "";
       return `<li class="${cls}"><button type="button" data-go="${i}" ${reach && i !== cur ? "" : "disabled"} ${i === cur ? 'aria-current="step"' : ""}><span class="n">${done ? "✓" : i + 1}</span>${esc(val(s.label))}</button></li>`;
@@ -197,7 +210,7 @@
     if (finished) return renderQuote();
     const st = STEPS[cur], fs = fieldsOf(st);
     const last = cur === N - 1;
-    const ready = !Object.keys(errorsOf(cur)).length;
+    const ready = PREVIA || !Object.keys(errorsOf(cur)).length;
     card.innerHTML =
       `<p class="kicker">ETAPA ${pad(cur + 1)} / ${pad(N)}</p><h1>${esc(val(st.title))}</h1><p class="intro">${esc(val(st.intro))}</p>` +
       (st.review ? review() : "") +
@@ -207,7 +220,7 @@
       `<button type="button" class="btn primary${ready ? "" : " wait"}" data-act="${last ? "finish" : "next"}">${last ? "Ver meu orçamento" : "Continuar"}</button></div>`;
   }
 
-  const refreshNext = () => { const b = card.querySelector(".nav .primary"); if (b) b.classList.toggle("wait", !!Object.keys(errorsOf(cur)).length); };
+  const refreshNext = () => { if (PREVIA) return; const b = card.querySelector(".nav .primary"); if (b) b.classList.toggle("wait", !!Object.keys(errorsOf(cur)).length); };
 
   function go(i) {
     cur = Math.max(0, Math.min(N - 1, i));
@@ -221,6 +234,7 @@
   }
 
   function next() {
+    if (PREVIA) { go(cur + 1); return true; }
     const errs = errorsOf(cur);
     if (Object.keys(errs).length) {
       render(errs);
@@ -271,7 +285,7 @@
   /* ---------- eventos ---------- */
   document.addEventListener("click", e => {
     const g = e.target.closest("[data-go]");
-    if (g && !g.disabled) { go(+g.dataset.go); return; }
+    if (g && !g.disabled) { if (PREVIA) finished = null; go(+g.dataset.go); return; }
     const a = e.target.closest("[data-act]");
     if (a) {
       const act = a.dataset.act;
@@ -283,6 +297,8 @@
       else if (act === "pdf-interno") download(finished.pdfInterno, a);
       else if (act === "retry") send();
       else if (act === "contraproposta") sendCounter();
+      else if (act === "ver-orcamento") { finished = null; cur = N - 1; finish(); }
+      else if (act === "voltar-form") { finished = null; render(); window.scrollTo(0, 0); }
       else if (act === "novo") { A = {}; cur = 0; maxReached = 0; finished = null; couponMsg = null; try { localStorage.removeItem(KEY); } catch (err) {} $("#foot").textContent = "Suas respostas ficam salvas neste navegador até você enviar."; render(); window.scrollTo(0, 0); }
       return;
     }
@@ -359,6 +375,10 @@
   }
 
   async function finish() {
+    if (PREVIA) {
+      for (const [k, v] of Object.entries(EXEMPLO)) if (empty(A[k])) A[k] = Array.isArray(v) ? [...v] : v;
+      persist();
+    }
     const errs = errorsOf(cur);
     if (Object.keys(errs).length) return next();
     for (let i = 0; i < N - 1; i++) if (Object.keys(errorsOf(i)).length) { go(i); return next(); }
@@ -421,6 +441,7 @@
 
   async function send() {
     if (!finished) return;
+    if (PREVIA) { finished.status = "previa"; return renderStatus(); }
     if (!C.webhookUrl) { finished.status = "nourl"; return renderStatus(); }
     finished.status = "sending"; renderStatus();
     const ok = await post(formData());
@@ -454,6 +475,7 @@
     const st = {
       sending: ["", "Enviando seu briefing…"],
       ok: ["ok", `Briefing enviado para ${m.designer || "o designer"}. Você recebe o retorno em até ${P.prazoRevisao}.`],
+      previa: ["", "Modo prévia: nada foi enviado. Campos que estavam vazios foram completados com respostas de exemplo."],
       nourl: ["", `O envio automático ainda não está configurado. Baixe o PDF e envie para ${contato}.`],
       fail: ["warn", `Não conseguimos enviar automaticamente. Baixe o PDF e envie para ${contato}, ou tente de novo.`]
     }[f.status];
@@ -539,12 +561,17 @@
         ${statusHtml()}
         <div class="actions"><button type="button" class="btn primary" data-act="pdf-cliente">Baixar orçamento em PDF</button>${f.status === "fail" ? '<button type="button" class="btn" data-act="retry">Tentar enviar de novo</button>' : ""}${C.mostrarPdfInterno ? '<button type="button" class="btn" data-act="pdf-interno">PDF interno com prompt (teste)</button>' : ""}</div>
       </div>
-      <div class="nav end"><span></span><button type="button" class="btn ghost" data-act="novo">Começar um novo briefing</button></div>`;
+      <div class="nav end">${PREVIA ? '<button type="button" class="btn" data-act="voltar-form">Voltar ao formulário</button>' : "<span></span>"}<button type="button" class="btn ghost" data-act="novo">Começar um novo briefing</button></div>`;
     $("#barFill").style.width = "100%";
     $("#barLabel").textContent = "Briefing concluído";
     $("#foot").textContent = "Obrigado por preencher. Bom café!";
-    document.querySelectorAll("#steps button").forEach(b => b.disabled = true);
+    if (!PREVIA) document.querySelectorAll("#steps button").forEach(b => b.disabled = true);
   }
 
+  if (PREVIA) {
+    document.body.classList.add("preview");
+    const side = document.querySelector(".side");
+    side.insertAdjacentHTML("beforeend", `<div class="preview-box"><b>Modo prévia</b><p>Clique em qualquer etapa para ir direto até ela. Nada é obrigatório e nada é enviado.</p><button type="button" class="btn primary" data-act="ver-orcamento">Ver tela do orçamento</button></div>`);
+  }
   render();
 }

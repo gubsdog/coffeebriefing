@@ -230,6 +230,11 @@ input[type=range]{width:100%;accent-color:var(--accent);height:30px}
 .cp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:14px}
 .cp-msg{margin:0;font-size:14px;font-weight:600}.cp-msg.bad{color:var(--err)}
 
+.preview-box{margin-top:18px;padding:14px;border-radius:14px;border:1px dashed var(--accent);background:var(--soft);font-size:13px}
+.preview-box b{color:var(--accent)}
+.preview-box p{margin:4px 0 10px;color:var(--muted)}
+.preview-box .btn{width:100%;min-height:42px;font-size:14px}
+
 /* tablet: etapas viram uma faixa no topo */
 @media (max-width:1100px){
   .wrap{grid-template-columns:minmax(0,1fr);gap:18px}
@@ -250,6 +255,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:30px}
   .brand-name{font-size:17px}
   .mark{width:36px;height:36px;border-radius:10px}
   .steps{display:none}
+  .preview .steps{display:flex}
   .bar-label{margin-bottom:0}
   .wrap{padding-top:14px;padding-bottom:0}
   .card{border-radius:16px;min-height:0;padding:22px 18px 0;box-shadow:none}
