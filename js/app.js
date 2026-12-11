@@ -236,9 +236,14 @@
   function showTip(el) {
     tip.innerHTML = `<b>${esc(el.dataset.tt || "")}</b>${esc(el.dataset.tip)}`;
     tip.classList.add("on");
-    const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
-    const x = Math.max(8, Math.min(innerWidth - tw - 8, r.left + r.width / 2 - tw / 2));
-    let y = r.top - th - 10; if (y < 76) y = r.bottom + 10;
+    const q = el.querySelector(".q");
+    const r = el.getBoundingClientRect(), a = (q || el).getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+    const cx = a.left + a.width / 2;
+    const x = Math.max(8, Math.min(innerWidth - tw - 8, cx - tw / 2));
+    let y = r.top - th - 12, up = true;
+    if (y < 76) { y = r.bottom + 12; up = false; }
+    tip.classList.toggle("up", up); tip.classList.toggle("down", !up);
+    tip.style.setProperty("--ax", Math.max(14, Math.min(tw - 14, cx - x)) + "px");
     tip.style.left = x + "px"; tip.style.top = y + "px";
   }
   function hideTip() { tip.classList.remove("on"); }
@@ -277,6 +282,7 @@
       else if (act === "pdf-cliente") download(finished.pdfCliente, a);
       else if (act === "pdf-interno") download(finished.pdfInterno, a);
       else if (act === "retry") send();
+      else if (act === "contraproposta") sendCounter();
       else if (act === "novo") { A = {}; cur = 0; maxReached = 0; finished = null; couponMsg = null; try { localStorage.removeItem(KEY); } catch (err) {} $("#foot").textContent = "Suas respostas ficam salvas neste navegador até você enviar."; render(); window.scrollTo(0, 0); }
       return;
     }
@@ -330,6 +336,7 @@
   card.addEventListener("keydown", e => {
     if (e.key !== "Enter") return;
     if (e.target.matches("[data-coupon]")) { e.preventDefault(); applyCoupon(); }
+    else if (e.target.matches("[data-cp]")) { if (e.target.tagName === "INPUT") { e.preventDefault(); sendCounter(); } }
     else if (e.target.matches("input[type=text],input[type=email],input[type=tel]")) { e.preventDefault(); next(); }
   });
 
@@ -378,15 +385,14 @@
     send();
   }
 
-  async function send() {
-    if (!finished) return;
-    if (!C.webhookUrl) { finished.status = "nourl"; return renderStatus(); }
-    finished.status = "sending"; renderStatus();
+  function formData(extra) {
     const { data, prompt, pdfInterno, est } = finished, mt = data.meta;
     const resumo = data.sections.map(s => `## ${s.title}\n` + s.items.map(it => it.heading ? `\n[${it.heading}]` : `- ${it.label}\n  ${it.text.replace(/\n/g, "\n  ")}`).join("\n")).join("\n\n");
     const fd = new FormData();
     const add = (k, v) => fd.append(k, v == null ? "" : String(v));
-    add("assunto", `Novo briefing: ${mt.cliente} · ${est.final ? B.brl(est.final) : B.brl(est.mensalFinal) + "/mês"}`);
+    const valor = est.final ? B.brl(est.final) : B.brl(est.mensalFinal) + "/mês";
+    add("tipo", extra ? "contraproposta" : "briefing");
+    add("assunto", extra ? `Contraproposta: ${mt.cliente} · propõe ${extra.valor || "conversar"} (orçado ${valor})` : `Novo briefing: ${mt.cliente} · ${valor}`);
     add("cliente", mt.cliente); add("nome", mt.nome); add("email", mt.email); add("whatsapp", mt.whatsapp);
     add("perfil", mt.perfil); add("servicos", mt.servicos); add("prazo_pedido", mt.prazoPedido);
     add("orcamento_cheio", est.cheio ? B.brl(est.cheio) : "");
@@ -395,20 +401,51 @@
     add("cupom", est.cupom ? est.cupom.codigo : "");
     add("prazo_estimado", `${est.prazo} dias`);
     add("complexidade", est.complexidade.nome);
+    add("contraproposta_valor", extra ? extra.valor : "");
+    add("contraproposta_mensagem", extra ? extra.msg : "");
     add("enviado_em", new Date().toLocaleString("pt-BR"));
     add("resumo", resumo); add("prompt", prompt); add("respostas_json", JSON.stringify(A));
     fd.append("pdf", pdfInterno.blob, pdfInterno.filename);
-    let ok = false;
+    return fd;
+  }
+
+  async function post(fd) {
     try {
       const r = await fetch(C.webhookUrl, { method: "POST", body: fd });
-      ok = r.ok;
+      return r.ok;
     } catch (err) {
       // alguns webhooks não liberam CORS: o envio acontece, mas a resposta não pode ser lida
-      try { await fetch(C.webhookUrl, { method: "POST", body: fd, mode: "no-cors" }); ok = true; } catch (err2) { ok = false; }
+      try { await fetch(C.webhookUrl, { method: "POST", body: fd, mode: "no-cors" }); return true; } catch (err2) { return false; }
     }
+  }
+
+  async function send() {
+    if (!finished) return;
+    if (!C.webhookUrl) { finished.status = "nourl"; return renderStatus(); }
+    finished.status = "sending"; renderStatus();
+    const ok = await post(formData());
     finished.status = ok ? "ok" : "fail";
     if (ok) { try { localStorage.removeItem(KEY); } catch (err) {} }
     renderStatus();
+  }
+
+  async function sendCounter() {
+    const box = $("#counter");
+    const valor = box.querySelector("[data-cp=valor]").value.trim();
+    const msg = box.querySelector("[data-cp=msg]").value.trim();
+    const out = box.querySelector(".cp-msg");
+    if (!valor && !msg) { out.className = "cp-msg bad"; out.textContent = "Conte quanto você pode investir ou o que gostaria de ajustar."; return; }
+    const btn = box.querySelector("[data-act=contraproposta]");
+    btn.disabled = true; btn.textContent = "Enviando…";
+    const ok = C.webhookUrl ? await post(formData({ valor, msg })) : false;
+    finished.counter = { valor, msg, ok };
+    if (ok) {
+      box.innerHTML = `<h2>Proposta recebida</h2><p class="why">Obrigado por abrir o jogo. Vou olhar com carinho e te respondo em até ${esc(P.prazoRevisao)} com um caminho que caiba no seu momento.</p>`;
+    } else {
+      btn.disabled = false; btn.textContent = "Enviar minha proposta";
+      const contato = [m.email, m.whatsapp].filter(Boolean).join(" ou ");
+      out.className = "cp-msg bad"; out.textContent = `Não consegui enviar daqui. Me mande sua proposta em ${contato}.`;
+    }
   }
 
   function statusHtml() {
@@ -416,7 +453,7 @@
     const contato = [m.email, m.whatsapp].filter(Boolean).join(" ou ");
     const st = {
       sending: ["", "Enviando seu briefing…"],
-      ok: ["ok", `Briefing enviado para ${m.designer || "o designer"}. Você vai receber o retorno em até ${P.prazoRevisao}.`],
+      ok: ["ok", `Briefing enviado para ${m.designer || "o designer"}. Você recebe o retorno em até ${P.prazoRevisao}.`],
       nourl: ["", `O envio automático ainda não está configurado. Baixe o PDF e envie para ${contato}.`],
       fail: ["warn", `Não conseguimos enviar automaticamente. Baixe o PDF e envie para ${contato}, ou tente de novo.`]
     }[f.status];
@@ -433,54 +470,72 @@
 
   const ICO_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>';
   const ICO_WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.5h.01"/></svg>';
-  const CX_TXT = ["", "Escopo enxuto e direto ao ponto.", "Escopo com várias partes, que pede mais etapas de criação.", "Projeto completo, com várias entregas que precisam conversar entre si."];
+  const FAT_ICO = {
+    "Escopo": '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 8.5h18M7 12.5h6M7 16h10"/>',
+    "Conteúdo": '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
+    "Prazo": '<rect x="3" y="5" width="18" height="16" rx="1.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    "Tamanho da empresa": '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c1.8.8 3 2.9 3 5.7"/>',
+    "Perfil": '<circle cx="12" cy="8" r="4"/><path d="M5 21c0-4 3.1-7 7-7s7 3 7 7"/>',
+    "Complexidade": '<path d="M3 21h18M6 18v-3M11 18v-6M16 18v-9"/>'
+  };
 
   function renderQuote() {
     const f = finished, E = f.est, mt = f.data.meta;
     const first = (mt.nome.split(",")[0].trim().split(/\s+/)[0]) || "";
     const unico = E.cheio > 0;
     const brl = B.brl;
+    const tags = E.tags.map(t => `<span class="r-tag">${esc(t)}</span>`).join("");
     let rec;
     if (unico) {
       rec = `<p class="r-label">Investimento do projeto</p>
-        <div class="r-old"><s>${brl(E.cheio)}</s><span class="r-tag">-${E.desconto}% por responder o briefing</span></div>
+        ${E.descontoTotal ? `<div class="r-old"><s>${brl(E.cheio)}</s>${tags}</div>` : `<div class="r-old">${E.urgente ? '<span class="r-tag mute">Prazo urgente: sem desconto do briefing</span>' : ""}</div>`}
         <p class="r-big">${brl(E.final)}</p>
         ${E.parcelas ? `<p class="r-sub">ou ${E.parcelas}x de ${brl(E.final / E.parcelas)} sem juros</p>` : ""}
         <div class="r-lines">
-          <div><span>Valor do projeto${E.taxa ? " (com prioridade)" : ""}</span><span>${brl(E.cheio)}</span></div>
-          <div><span>Desconto do briefing (${E.desconto}%)</span><span>- ${brl(E.cheio - E.comDesconto)}</span></div>
-          ${E.cupom ? `<div class="cup"><span>Cupom ${esc(E.cupom.codigo)}</span><span>- ${brl(E.cupomValor)}</span></div>` : ""}
-          <div><span><b>Total</b></span><span>${brl(E.final)}</span></div>
+          ${E.linhas.map(l => `<div class="${l.d ? "cup" : ""}"><span>${esc(l.t)}</span><span>${l.v < 0 ? "- " + brl(-l.v) : brl(l.v)}</span></div>`).join("")}
+          <div class="tot"><span><b>Total</b></span><span>${brl(E.final)}</span></div>
+          ${E.descontoTotal ? `<div class="save"><span>Você economiza</span><span>${brl(E.descontoTotal)}</span></div>` : ""}
         </div>
-        ${E.mensalBase ? `<div class="r-month"><p class="r-label">Plano mensal de redes sociais</p><p><s style="color:#a8917c">${brl(E.mensalBase)}</s> <b style="font-size:20px">${brl(E.mensalFinal)}/mês</b></p></div>` : ""}`;
+        ${E.mensalBase ? `<div class="r-month"><p class="r-label">Plano mensal de redes sociais</p><p>${E.mensalBase !== E.mensalDesc ? `<s style="color:#a8917c">${brl(E.mensalBase)}</s> ` : ""}<b style="font-size:20px">${brl(E.mensalFinal)}/mês</b></p></div>` : ""}`;
     } else {
       rec = `<p class="r-label">Plano mensal de redes sociais</p>
-        <div class="r-old"><s>${brl(E.mensalBase)}</s><span class="r-tag">-${E.desconto}% por responder o briefing</span></div>
+        <div class="r-old">${E.mensalBase !== E.mensalDesc ? `<s>${brl(E.mensalBase)}</s>` : ""}${tags}</div>
         <p class="r-big">${brl(E.mensalFinal)}<small>/mês</small></p>
         ${E.cupom ? `<div class="r-lines"><div class="cup"><span>Cupom ${esc(E.cupom.codigo)} no primeiro mês</span><span>- ${brl(E.cupomValor)}</span></div></div>` : ""}`;
     }
     const prazoCard = unico
       ? `<div class="mcard"><h3>Prazo estimado</h3><div class="val">${E.prazo} <small>dias</small></div><p>${mt.prazoPedido ? "Você pediu: " + esc(mt.prazoPedido) : ""}</p></div>`
       : `<div class="mcard"><h3>Primeiras peças</h3><div class="val">${E.primeiraEntrega} <small>dias</small></div><p>Depois, entregas todo mês no ritmo do plano.</p></div>`;
+    const okAlert = E.status === "ok";
     card.innerHTML = `
       <p class="kicker">ORÇAMENTO INICIAL</p>
       <h1>${first ? esc(first) + ", seu" : "Seu"} orçamento está pronto.</h1>
-      <p class="intro">Analisei suas respostas e calculei o investimento a partir do escopo, da complexidade e do prazo do seu projeto.</p>
+      <p class="intro">Fiz as contas com base em tudo o que você me contou: o que precisa, o conteúdo que já tem, o prazo e o momento do seu negócio. Aqui está o resultado, sem letras miúdas.</p>
       <div class="quote">
         <div class="q-top">
           <div class="receipt">${rec}</div>
           <div class="side-cards">
             ${prazoCard}
-            <div class="mcard"><h3>Complexidade do projeto</h3><div class="meter">${[1, 2, 3].map(i => `<i class="${i <= E.complexidade.nivel ? "on" : ""}"></i>`).join("")}</div><p><b style="color:var(--ink)">${E.complexidade.nome}.</b> ${CX_TXT[E.complexidade.nivel]}</p></div>
+            <div class="mcard"><h3>Complexidade do projeto</h3><div class="meter">${[1, 2, 3].map(i => `<i class="${i <= E.complexidade.nivel ? "on" : ""}"></i>`).join("")}</div><p><b style="color:var(--ink)">${E.complexidade.nome}.</b> ${esc(E.fatores.find(x => x.k === "Complexidade").t)}</p></div>
           </div>
         </div>
-        ${unico ? `<div class="alert ${E.status}">${E.status === "ok" ? ICO_OK : ICO_WARN}<div>${esc(E.aviso)}</div></div>` : ""}
+        ${unico ? `<div class="alert ${okAlert ? "ok" : E.status}">${okAlert ? ICO_OK : ICO_WARN}<div>${esc(E.aviso)}</div></div>` : ""}
+        <section class="q-sec"><h2>Como chegamos nesse valor</h2><ul class="facts">${E.fatores.filter(x => x.k !== "Complexidade").map(x => `<li><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${FAT_ICO[x.k] || ""}</svg></span><div><b>${esc(x.k)}</b><p>${esc(x.t)}</p></div></li>`).join("")}</ul></section>
         <section class="q-sec"><h2>O que está no seu orçamento</h2><div class="items">${E.itens.map(i => `
           <div class="item"><b>${esc(i.titulo)}${i.mensal ? '<span class="tagm">mensal</span>' : ""}</b><span class="price">${brl(i.preco)}${i.mensal ? "/mês" : ""}</span><ul>${i.det.map(d => `<li>${esc(d)}</li>`).join("")}</ul></div>`).join("")}
-          ${E.taxaValor ? `<div class="item"><b>Prioridade na agenda</b><span class="price">${brl(E.taxaValor)}</span><ul><li>Dedicação extra para entregar no prazo que você pediu</li></ul></div>` : ""}
         </div></section>
         <section class="q-sec"><h2>Incluso em todos os projetos</h2><ul class="incl">${P.inclui.map(t => `<li>${CHECK}<span>${esc(t)}</span></li>`).join("")}</ul></section>
-        <section class="q-sec"><h2>Próximos passos</h2><p class="why">Este é um orçamento inicial, calculado automaticamente com base nas suas respostas e em valores de mercado para um designer com ${esc(P.experiencia || "8 anos de experiência")}. Vou ler tudo com atenção e confirmo o valor final em até ${esc(P.prazoRevisao)}. A condição com ${E.desconto}% de desconto vale por ${P.validadeDias} dias. Pagamento: ${esc(P.condicoes)}</p></section>
+        <section class="q-sec counter" id="counter">
+          ${f.counter && f.counter.ok ? `<h2>Proposta recebida</h2><p class="why">Obrigado por abrir o jogo. Vou olhar com carinho e te respondo em até ${esc(P.prazoRevisao)} com um caminho que caiba no seu momento.</p>` : `
+          <h2>O valor não cabe agora? Bora conversar.</h2>
+          <p class="why">Esse orçamento é um ponto de partida, não uma porta fechada. Me conta quanto você consegue investir hoje e o que é prioridade. Dá para ajustar o escopo, dividir o projeto em etapas ou pensar numa forma de pagamento que funcione para você.</p>
+          <div class="cp-grid">
+            <div class="f"><label for="cp_v">Quanto cabe no seu orçamento?</label><input id="cp_v" type="text" data-cp="valor" inputmode="decimal" placeholder="Ex.: R$ 2.500"></div>
+            <div class="f"><label for="cp_m">O que você gostaria de ajustar? <span class="opt-tag">Opcional</span></label><textarea id="cp_m" rows="2" data-cp="msg" placeholder="Ex.: posso começar só pelo site e deixar a identidade para depois."></textarea></div>
+          </div>
+          <div class="cp-actions"><button type="button" class="btn" data-act="contraproposta">Enviar minha proposta</button><p class="cp-msg" role="status"></p></div>`}
+        </section>
+        <section class="q-sec"><h2>Próximos passos</h2><p class="why">Esse é um orçamento inicial, calculado na hora com base nas suas respostas e em valores de mercado para um designer com ${esc(P.experiencia || "8 anos de experiência")}. Eu leio tudo com atenção e confirmo o valor final em até ${esc(P.prazoRevisao)}.${E.descontoTotal ? ` Os descontos valem por ${P.validadeDias} dias.` : ""} Pagamento: ${esc(P.condicoes)}</p></section>
         ${statusHtml()}
         <div class="actions"><button type="button" class="btn primary" data-act="pdf-cliente">Baixar orçamento em PDF</button>${f.status === "fail" ? '<button type="button" class="btn" data-act="retry">Tentar enviar de novo</button>' : ""}${C.mostrarPdfInterno ? '<button type="button" class="btn" data-act="pdf-interno">PDF interno com prompt (teste)</button>' : ""}</div>
       </div>

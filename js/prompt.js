@@ -80,7 +80,9 @@
     raw("Prazo pedido", data.meta.prazoPedido); line("Data importante", "data_importante");
     if (est) {
       if (est.cheio) {
-        raw("Orçamento do projeto", `${B.brl(est.cheio)} cheio, ${B.brl(est.comDesconto)} com ${est.desconto}% do briefing${est.cupom ? `, ${B.brl(est.final)} com o cupom ${est.cupom.codigo}` : ""}`);
+        raw("Orçamento do projeto", `${B.brl(est.cheio)} cheio, ${B.brl(est.final)} final`);
+        raw("Composição", est.linhas.map(l => `${l.t}: ${l.v < 0 ? "-" : ""}${B.brl(Math.abs(l.v))}`).join("; "));
+        if (est.urgente) raw("Urgência", "o cliente pediu prazo urgente e por isso ficou sem o desconto do briefing");
         raw("Prazo prometido", `${est.prazo} dias (produção estimada: ${est.diasProducao} dias; padrão com folga: ${est.padrao} dias)`);
         if (est.taxa) raw("Taxa de prioridade", `${Math.round(est.taxa * 100)}% (${B.brl(est.taxaValor)}) por prazo apertado`);
         if (est.status === "inviavel") raw("Atenção", `o cliente pediu ${est.desejado} dias, o que não cabe no escopo. O mínimo com prioridade é ${est.minimo} dias. Alinhar expectativa ou propor fases.`);

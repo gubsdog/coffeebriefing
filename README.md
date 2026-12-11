@@ -8,9 +8,10 @@ Formulário de briefing em etapas para clientes de design. Ele se adapta a **pes
 
 Quando o cliente finaliza, o formulário calcula na hora:
 
-- o **orçamento inicial**, com valor cheio riscado, 10% de desconto por responder o briefing, cupom e parcelamento;
+- o **orçamento inicial**, com valor cheio riscado, descontos, cupom, parcelamento e a explicação de cada fator considerado;
 - o **prazo estimado**, já com folga, e um aviso quando o prazo pedido é apertado ou impossível;
-- a **complexidade** do projeto.
+- a **complexidade** do projeto;
+- uma área de **contraproposta**, em que o cliente diz quanto pode investir. Ela chega para você em outro e-mail.
 
 O cliente baixa um PDF com o orçamento e as respostas. Você recebe por e-mail o PDF interno, com tudo isso e um **prompt de kickoff** no final, pronto para colar no Claude.
 
@@ -40,7 +41,7 @@ js/app.js         lógica do formulário e tela de orçamento
 
 O webhook do Make já está em `js/config.js`. Ele recebe as respostas e o PDF interno, e um cenário no Make envia o e-mail para adsongubbio@gmail.com com o PDF anexado.
 
-Campos que chegam no webhook: `assunto`, `cliente`, `nome`, `email`, `whatsapp`, `perfil`, `servicos`, `prazo_pedido`, `orcamento_cheio`, `orcamento_final`, `mensal_final`, `cupom`, `prazo_estimado`, `complexidade`, `enviado_em`, `resumo`, `prompt`, `respostas_json` e o arquivo `pdf`.
+Campos que chegam no webhook: `assunto`, `cliente`, `nome`, `email`, `whatsapp`, `perfil`, `servicos`, `prazo_pedido`, `orcamento_cheio`, `orcamento_final`, `mensal_final`, `cupom`, `prazo_estimado`, `complexidade`, `tipo` (briefing ou contraproposta), `contraproposta_valor`, `contraproposta_mensagem`, `enviado_em`, `resumo`, `prompt`, `respostas_json` e o arquivo `pdf`.
 
 Se o envio falhar, o cliente vê uma mensagem pedindo para baixar o PDF e mandar para o seu e-mail.
 
@@ -50,6 +51,9 @@ Se o envio falhar, o cliente vê uma mensagem pedindo para baixar o PDF e mandar
 - **`descontoBriefing`**: desconto mostrado ao cliente (padrão 10%).
 - **`margemPrazo`**: folga de prazo (1.5 = 30 dias de produção viram 45).
 - **`taxaUrgencia`**: acréscimo quando o cliente pede um prazo menor que o padrão, mas ainda possível.
+- **`semDescontoBriefing`**: prazos que perdem o desconto do briefing (padrão: urgente).
+- **`descontoPrazoTranquilo`**: desconto extra para quem tem tempo (padrão: 5% em "2 a 3 meses" e "sem pressa").
+- **`ajustePorte`**: acréscimo para empresas maiores (padrão: +15% de 11 a 50 pessoas, +25% acima de 50).
 - **`cupons`**: crie quantos quiser. `tipo: "percentual"` ou `tipo: "valor"`.
 
   ```js

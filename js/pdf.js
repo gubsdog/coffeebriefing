@@ -68,11 +68,15 @@
       font("normal", 9); color(SOFT); doc.text(unico ? "Investimento do projeto" : "Plano mensal de redes sociais", lx, y + 10);
       // de / por
       font("normal", 12); color([168, 145, 124]);
-      const old = brl(unico ? E.cheio : E.mensalBase);
-      const ow = strike(old, lx, y + 19); doc.text(old, lx, y + 19);
-      const tag = clean(`-${E.desconto}% por responder o briefing`);
-      font("bold", 7.5); const tw = doc.getTextWidth(tag) + 6;
-      fill(CAR2); doc.roundedRect(lx + ow + 4, y + 14.6, tw, 5.6, 2.8, 2.8, "F"); color(ESP); doc.text(tag, lx + ow + 7, y + 18.4);
+      const temDesc = unico ? E.descontoTotal > 0 : E.mensalBase !== E.mensalDesc;
+      let tx = lx;
+      if (temDesc) { const old = brl(unico ? E.cheio : E.mensalBase); tx += strike(old, lx, y + 19) + 4; doc.text(old, lx, y + 19); }
+      const tagList = E.tags.length ? E.tags : (E.urgente ? ["Prazo urgente: sem desconto do briefing"] : []);
+      tagList.forEach(t0 => {
+        const tag = clean(t0); font("bold", 7.5); const tw = doc.getTextWidth(tag) + 6;
+        if (tx + tw > M + CW * 0.6) return;
+        fill(E.tags.length ? CAR2 : [80, 62, 50]); doc.roundedRect(tx, y + 14.6, tw, 5.6, 2.8, 2.8, "F"); E.tags.length ? color(ESP) : color(LEITE); doc.text(tag, tx + 3, y + 18.4); tx += tw + 2;
+      });
       font("bold", 30); doc.setTextColor(255, 255, 255);
       const big = unico ? brl(E.final) : brl(E.mensalFinal);
       doc.text(big, lx, y + 33);
@@ -80,7 +84,7 @@
       let ly = y + 40;
       font("normal", 9.5); color(LEITE);
       if (unico && E.parcelas) { doc.text(clean(`ou ${E.parcelas}x de ${B.brl(E.final / E.parcelas)} sem juros`), lx, ly); ly += 5.5; }
-      if (E.cupom) { color(CAR2); doc.text(clean(`Cupom ${E.cupom.codigo}: - ${B.brl(E.cupomValor)}`), lx, ly); ly += 5.5; }
+      if (E.descontoTotal) { doc.setTextColor(159, 216, 174); doc.text(clean(`Você economiza ${B.brl(E.descontoTotal)}`), lx, ly); ly += 5.5; }
       if (E.taxa && unico) { color(SOFT); doc.text(clean(`Inclui prioridade na agenda (${Math.round(E.taxa * 100)}%)`), lx, ly); }
       if (unico && E.mensalBase) {
         draw([80, 62, 50]); doc.setLineWidth(0.2); doc.line(lx, y + 52, M + CW - 9, y + 52);
@@ -106,9 +110,17 @@
         y += ah + 10;
       }
 
+      h2("Como chegamos nesse valor");
+      E.fatores.filter(x => x.k !== "Complexidade").forEach(x => {
+        font("normal", 9.5); const ls = doc.splitTextToSize(clean(x.t), CW - 42);
+        need(ls.length * 4.5 + 3);
+        font("bold", 9.8); color(CAR); doc.text(clean(x.k), M, y);
+        font("normal", 9.5); color(ESP); ls.forEach((l, i) => doc.text(l, M + 42, y + i * 4.5));
+        y += ls.length * 4.5 + 2.6;
+      });
+      y += 6;
       h2("O que está no orçamento");
       const items = E.itens.map(i => ({ t: i.titulo + (i.mensal ? " (mensal)" : ""), p: brl(i.preco) + (i.mensal ? "/mês" : ""), d: i.det }));
-      if (E.taxaValor) items.push({ t: "Prioridade na agenda", p: brl(E.taxaValor), d: ["Dedicação extra para entregar no prazo pedido"] });
       items.forEach(it => {
         font("normal", 9.3); const dl = it.d.flatMap(d => doc.splitTextToSize(clean("•  " + d), CW - 40));
         need(7 + dl.length * 4.4);
@@ -119,9 +131,7 @@
       if (E.cheio) {
         draw(LINE); doc.line(M, y - 1, W - M, y - 1); y += 4;
         const row = (a, b, bold, c) => { need(6); font(bold ? "bold" : "normal", bold ? 11 : 9.8); color(c || ESP); doc.text(clean(a), M, y); doc.text(clean(b), W - M, y, { align: "right" }); y += 5.6; };
-        row("Valor cheio", brl(E.cheio));
-        row(`Desconto do briefing (${E.desconto}%)`, "- " + brl(E.cheio - E.comDesconto), false, CAR);
-        if (E.cupom) row(`Cupom ${E.cupom.codigo}`, "- " + brl(E.cupomValor), false, CAR);
+        E.linhas.forEach(l => row(l.t, l.v < 0 ? "- " + brl(-l.v) : brl(l.v), false, l.d ? CAR : null));
         row("Total", brl(E.final), true);
         y += 4;
       }
@@ -130,7 +140,9 @@
       (PR.inclui || []).forEach(t => { need(5); font("normal", 9.8); color(ESP); doc.text(clean("•  " + t), M + 1, y); y += 5; });
       y += 5;
       h2("Próximos passos");
-      para(`Este é um orçamento inicial, calculado automaticamente com base nas respostas do briefing e em valores de mercado para um designer com ${PR.experiencia || "8 anos de experiência"}. ${mk.designer || "O designer"} revisa tudo e confirma o valor final em até ${PR.prazoRevisao || "2 dias úteis"}. A condição com ${E.desconto}% de desconto vale por ${PR.validadeDias || 7} dias a partir de ${data.meta.data}.`);
+      para(`Este é um orçamento inicial, calculado automaticamente com base nas respostas do briefing e em valores de mercado para um designer com ${PR.experiencia || "8 anos de experiência"}. ${mk.designer || "O designer"} revisa tudo e confirma o valor final em até ${PR.prazoRevisao || "2 dias úteis"}. ${E.descontoTotal ? `Os descontos valem por ${PR.validadeDias || 7} dias a partir de ${data.meta.data}.` : ""}`);
+      y += 1.5;
+      para("O valor não cabe no seu momento? Me conte quanto você pode investir e o que é prioridade. Dá para ajustar o escopo, dividir o projeto em etapas ou combinar outra forma de pagamento.");
       y += 1.5;
       para(`Pagamento: ${PR.condicoes || ""}`);
       if (mk.email || mk.whatsapp) { y += 1.5; para(`Contato: ${[mk.email, mk.whatsapp].filter(Boolean).join("  ·  ")}`); }

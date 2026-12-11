@@ -119,9 +119,13 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .tipline{margin:2px 0 0;padding:12px 14px;border-radius:11px;background:var(--tint);font-size:14px;color:var(--ink);display:none}
 .tipline.on{display:block}
 .tipline b{color:var(--accent)}
-#tip{position:fixed;z-index:50;max-width:290px;padding:11px 14px;border-radius:11px;background:var(--espresso);color:var(--leite);font-size:13.5px;line-height:1.45;box-shadow:0 12px 30px -10px rgba(0,0,0,.45);pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+#tip{position:fixed;z-index:50;max-width:300px;padding:12px 15px;border-radius:12px;background:light-dark(#fff6ea,#3a2a1d);color:var(--ink);border:1px solid var(--accent);font-size:14px;line-height:1.45;box-shadow:0 16px 36px -12px rgba(30,20,13,.45),0 2px 6px rgba(30,20,13,.12);pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
 #tip.on{opacity:1;transform:none}
-#tip b{display:block;color:var(--caramelo-claro);margin-bottom:2px}
+#tip b{display:block;color:var(--accent);margin-bottom:3px;font-size:13.5px}
+#tip::after{content:"";position:absolute;left:var(--ax,50%);width:10px;height:10px;background:inherit;border:1px solid var(--accent);transform:translateX(-50%) rotate(45deg)}
+#tip.up::after{bottom:-6px;border-top:0;border-left:0}
+#tip.down::after{top:-6px;border-bottom:0;border-right:0}
+.tipline{border:1px solid var(--accent);background:light-dark(#fff6ea,#3a2a1d)}
 
 /* escalas */
 .scales{display:grid;gap:14px;padding:18px;border:1px solid var(--line);border-radius:15px}
@@ -172,6 +176,9 @@ input[type=range]{width:100%;accent-color:var(--accent);height:30px}
 .r-old{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0 2px}
 .r-old s{font-size:20px;color:#a8917c;text-decoration-thickness:2px}
 .r-tag{background:var(--caramelo-claro);color:var(--espresso);font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px}
+.r-tag.mute{background:rgba(250,246,240,.12);color:#e8dccf}
+.r-lines .tot{margin-top:4px;padding-top:8px;border-top:1px solid rgba(250,246,240,.18);font-size:15px}
+.r-lines .save{color:#9fd8ae;font-weight:600}
 .r-big{margin:2px 0 4px;font:800 clamp(44px,6.5vw,72px)/1 var(--display);letter-spacing:-.035em;color:#fff;white-space:nowrap}
 .r-big small{font-size:.4em;letter-spacing:0;color:#cdb8a3;font-weight:700}
 .r-sub{margin:0;font-size:15px;color:#e8dccf}
@@ -211,6 +218,18 @@ input[type=range]{width:100%;accent-color:var(--accent);height:30px}
 .actions{display:flex;flex-wrap:wrap;gap:12px}
 .foot{text-align:center;font-size:12px;color:var(--faint);margin:0 0 28px;padding:0 16px}
 
+.facts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:10px}
+.facts li{display:flex;gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px}
+.facts .fi{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;background:var(--soft);color:var(--accent)}
+.facts .fi svg{width:20px;height:20px}
+.facts b{font-size:15px}
+.facts p{margin:2px 0 0;font-size:14px;color:var(--muted)}
+.counter{padding:clamp(18px,3vw,28px);border-radius:18px;background:var(--soft);border:1px dashed color-mix(in srgb,var(--accent) 55%,transparent)}
+.counter .why{margin-bottom:16px}
+.cp-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px}
+.cp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:14px}
+.cp-msg{margin:0;font-size:14px;font-weight:600}.cp-msg.bad{color:var(--err)}
+
 /* tablet: etapas viram uma faixa no topo */
 @media (max-width:1100px){
   .wrap{grid-template-columns:minmax(0,1fr);gap:18px}
@@ -247,7 +266,8 @@ input[type=range]{width:100%;accent-color:var(--accent);height:30px}
   .nav .btn{flex:1;padding:0 14px}
   .coupon{flex-wrap:wrap}.coupon input{flex:1 1 180px}
   .item{padding:14px}
-  .actions .btn{flex:1 1 100%}
+  .actions .btn,.cp-actions .btn{flex:1 1 100%}
+  .cp-grid{grid-template-columns:minmax(0,1fr)}
   .quote{padding-bottom:22px}
   .foot{margin-top:18px}
 }

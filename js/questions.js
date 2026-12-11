@@ -190,11 +190,10 @@
         { id: "site_func", type: "chips", multi: true, show: tem("site"), label: "Quais funcionalidades você deseja?", options: [
           { v: "Formulário de contato", t: "Formulário de contato", tip: "Campos para o visitante deixar nome, e-mail e mensagem. Os dados chegam para você e formam sua lista de contatos." },
           { v: "Botão de WhatsApp", t: "Botão de WhatsApp", tip: "Um botão fixo que abre uma conversa direta com você no WhatsApp." },
-          { v: "Agendamento online", t: "Agendamento online", tip: "O cliente escolhe dia e horário livres na sua agenda e marca sozinho, sem troca de mensagens." },
+          { v: "Agendamento online", t: "Agendamento online", tip: "O cliente escolhe dia e horário livres na sua agenda e marca sozinho, sem troca de mensagens. Funciona com uma ferramenta de agenda, como Calendly ou Google Agenda, ligada ao site." },
           { v: "Feed do Instagram", t: "Feed do Instagram", tip: "Mostra seus últimos posts do Instagram dentro do site, atualizando sozinho." },
           { v: "Newsletter", t: "Newsletter", tip: "Campo para a pessoa se cadastrar e receber seus e-mails com novidades e conteúdos." },
           { v: "Blog", t: "Blog", tip: "Área de artigos que você publica sozinho, por um painel simples." },
-          { v: "Pagamentos", t: "Pagamentos", tip: "Vender ou receber direto pelo site (Pix, cartão, link de pagamento)." },
           { v: "Mais de um idioma", t: "Mais de um idioma", tip: "O site em português e em outra língua, com botão para trocar." }
         ] },
         { id: "site_dominio", type: "chips", show: tem("site"), label: "Já tem domínio e hospedagem?", help: "Domínio é o endereço do site (seunome.com.br). Hospedagem é o serviço que mantém o site no ar.", options: [

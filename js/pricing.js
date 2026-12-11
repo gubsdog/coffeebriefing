@@ -6,6 +6,10 @@
    ========================================================= */
 window.BRIEFING_PRECOS = {
   descontoBriefing: 10,       // % de desconto por responder o briefing
+  semDescontoBriefing: ["urgente"],                     // prazos que perdem o desconto do briefing
+  descontoPrazoTranquilo: { "2a3meses": 5, flexivel: 5 },// % extra para quem tem tempo
+  // Ajuste pelo tamanho da empresa (mais gente aprovando = mais reuniões e rodadas)
+  ajustePorte: { "11 a 50 pessoas": 0.15, "Mais de 50 pessoas": 0.25 },
   validadeDias: 7,            // validade da condição com desconto
   parcelas: 3,                // parcelas sem juros exibidas (0 = não mostrar)
   arredondar: 50,             // arredonda o valor cheio para múltiplos de R$ 50
@@ -46,7 +50,6 @@ window.BRIEFING_PRECOS = {
       "Feed do Instagram": { preco: 150, dias: 1 },
       "Newsletter": { preco: 250, dias: 1 },
       "Blog": { preco: 800, dias: 4 },
-      "Pagamentos": { preco: 1200, dias: 5 },
       "Mais de um idioma": { fator: 0.35, dias: 6 }
     },
     conteudo: { parcial: { preco: 600, dias: 3 }, ajuda: { preco: 1200, dias: 6 } },
@@ -191,6 +194,7 @@ window.BRIEFING_PRECOS = {
     }
 
     const r = x => Math.round(x / P.arredondar) * P.arredondar;
+    const r10 = x => Math.round(x / 10) * 10;
     itens.forEach(i => { i.preco = r(i.preco); });
 
     const unicos = itens.filter(i => !i.mensal), mensais = itens.filter(i => i.mensal);
@@ -201,7 +205,7 @@ window.BRIEFING_PRECOS = {
     const padrao = up5(diasProducao * P.margemPrazo);
     const minimo = up5(diasProducao);
 
-    /* ---- prazo x urgência ---- */
+    /* ---- 1. prazo pedido x prazo necessário ---- */
     const desejado = P.prazoCliente[A.prazo] ?? null;
     let status = "ok", taxa = 0, prazo = padrao;
     if (desejado && desejado < padrao) {
@@ -209,14 +213,23 @@ window.BRIEFING_PRECOS = {
       else { status = "inviavel"; prazo = padrao; }
     }
 
+    /* ---- 2. valor cheio: escopo + porte + prioridade ---- */
     const projetoBase = unicos.reduce((s, i) => s + i.preco, 0);
-    const mensalBase = mensais.reduce((s, i) => s + i.preco, 0);
-    const taxaValor = r(projetoBase * taxa);
-    const cheio = projetoBase + taxaValor;
-    const d = P.descontoBriefing / 100;
-    const r10 = x => Math.round(x / 10) * 10;
-    let comDesconto = r10(cheio * (1 - d));
-    let mensalDesc = r10(mensalBase * (1 - d));
+    const mensalItens = mensais.reduce((s, i) => s + i.preco, 0);
+    const porteF = A.perfil === "pj" ? (P.ajustePorte[A.porte] || 0) : 0;
+    const porteValor = r(projetoBase * porteF);
+    const taxaValor = r((projetoBase + porteValor) * taxa);
+    const cheio = projetoBase + porteValor + taxaValor;
+    const mensalBase = r(mensalItens * (1 + porteF));
+
+    /* ---- 3. descontos ---- */
+    const urgente = P.semDescontoBriefing.includes(A.prazo);
+    const pctBriefing = urgente ? 0 : P.descontoBriefing;
+    const pctPrazo = P.descontoPrazoTranquilo[A.prazo] || 0;
+    const descBriefing = r10(cheio * pctBriefing / 100);
+    const descPrazo = r10(cheio * pctPrazo / 100);
+    const comDesconto = cheio - descBriefing - descPrazo;
+    const mensalDesc = r10(mensalBase * (1 - (pctBriefing + pctPrazo) / 100));
 
     const cup = B.cupom(A.cupom);
     let cupomValor = 0;
@@ -226,24 +239,56 @@ window.BRIEFING_PRECOS = {
     }
     const final = cheio ? comDesconto - cupomValor : 0;
     const mensalFinal = cheio ? mensalDesc : Math.max(0, mensalDesc - cupomValor);
+    const descontoTotal = cheio ? cheio - final : mensalBase - mensalFinal;
 
-    // complexidade
+    // linhas do recibo, na ordem do cálculo
+    const linhas = [];
+    if (cheio) {
+      linhas.push({ t: "Escopo do projeto", v: projetoBase });
+      if (porteValor) linhas.push({ t: `Ajuste para empresa de ${String(A.porte).toLowerCase()}`, v: porteValor });
+      if (taxaValor) linhas.push({ t: `Prioridade na agenda (+${Math.round(taxa * 100)}%)`, v: taxaValor });
+      if (descBriefing) linhas.push({ t: `Desconto do briefing (-${pctBriefing}%)`, v: -descBriefing, d: true });
+      if (descPrazo) linhas.push({ t: `Prazo tranquilo (-${pctPrazo}%)`, v: -descPrazo, d: true });
+      if (cup) linhas.push({ t: `Cupom ${cup.codigo}`, v: -cupomValor, d: true });
+    }
+    const tags = [];
+    if (pctBriefing) tags.push(`-${pctBriefing}% por responder o briefing`);
+    if (pctPrazo) tags.push(`-${pctPrazo}% pelo prazo tranquilo`);
+
+    /* ---- 4. complexidade ---- */
     let pts = diasProducao + (taxa ? 6 : 0) + (S.length - 1) * 4;
-    if (arr(A.site_func).some(f => ["Pagamentos", "Mais de um idioma", "Blog"].includes(f))) pts += 5;
+    if (arr(A.site_func).some(f => ["Mais de um idioma", "Blog", "Agendamento online"].includes(f))) pts += 4;
     if (A.site_conteudo === "ajuda" || A.redes_conteudo === "ajuda" || A.apr_conteudo === "Não") pts += 4;
+    if (porteF) pts += 3;
     const nivel = pts <= 14 ? 1 : pts <= 32 ? 2 : 3;
 
-    // texto do prazo
+    /* ---- 5. textos para o cliente ---- */
     const dias = n => `${n} dias`;
-    let aviso = "";
-    if (status === "ok" && desejado) aviso = `O prazo cabe no que você pediu, com folga para as rodadas de ajustes.`;
-    else if (status === "ok") aviso = `Prazo pensado para criar com calma e incluir as rodadas de ajustes.`;
-    else if (status === "apertado") aviso = `O prazo que você pediu é apertado para este escopo. Para entregar em ${dias(desejado)} sem perder qualidade, o projeto entra com prioridade na agenda, com taxa de urgência de ${Math.round(taxa * 100)}%. Se puder esperar ${dias(padrao)}, a taxa sai do orçamento.`;
-    else aviso = `Para o escopo que você escolheu, ${dias(desejado)} não é suficiente sem comprometer a qualidade. O prazo mínimo, com prioridade na agenda, é de ${dias(minimo)}. No prazo padrão, de ${dias(padrao)}, você não paga taxa de urgência. Na conversa a gente também pode dividir o projeto em fases, para a parte mais importante sair antes.`;
+    let aviso;
+    if (status === "ok" && urgente) aviso = `Boa notícia: o seu projeto cabe nas 2 semanas que você pediu. Como o prazo é urgente, ele entra na frente da fila e por isso fica sem o desconto de ${P.descontoBriefing}% do briefing.`;
+    else if (status === "ok" && pctPrazo) aviso = `Seu prazo é tranquilo e isso ajuda muito: dá para criar com calma, testar caminhos e fazer os ajustes sem correria. Por isso você ganha mais ${pctPrazo}% de desconto.`;
+    else if (status === "ok" && desejado) aviso = `O prazo cabe direitinho no que você pediu, com folga para as rodadas de ajustes.`;
+    else if (status === "ok") aviso = `Sem data marcada, a gente consegue criar com calma e incluir todas as rodadas de ajustes.`;
+    else if (status === "apertado") aviso = `O prazo que você pediu é apertado para este escopo, mas dá para fazer: o projeto entra com prioridade na agenda, com uma taxa de ${Math.round(taxa * 100)}%${urgente ? `, e prazos urgentes ficam sem o desconto de ${P.descontoBriefing}% do briefing` : ""}. Se puder esperar ${dias(padrao)}, a taxa sai${urgente ? " e o desconto volta" : ""}.`;
+    else aviso = `Vou ser sincero: ${dias(desejado)} não dá para entregar este escopo sem perder qualidade. O mínimo, com prioridade na agenda, é de ${dias(minimo)}. No prazo de ${dias(padrao)} que eu mostro aqui você não paga taxa de urgência${urgente ? ` e, se topar esse prazo, o desconto de ${P.descontoBriefing}% do briefing volta` : ""}. Outra saída é dividir o projeto em fases, para a parte mais importante sair antes.`;
+
+    // o que foi levado em conta (mostrado em "Como chegamos nesse valor")
+    const fatores = [];
+    fatores.push({ k: "Escopo", t: itens.map(i => i.titulo.toLowerCase()).join(", ").replace(/^./, c => c.toUpperCase()) + "." });
+    const conteudo = [];
+    if (A.site_conteudo === "ajuda") conteudo.push("os textos do site");
+    if (A.site_conteudo === "parcial") conteudo.push("completar textos e fotos do site");
+    if (A.redes_conteudo === "ajuda") conteudo.push("as pautas e legendas das redes");
+    if (A.apr_conteudo === "Não") conteudo.push("o roteiro da apresentação");
+    fatores.push({ k: "Conteúdo", t: conteudo.length ? `Você pediu ajuda com ${conteudo.join(", ")}, então essa criação entrou no valor.` : "Você já tem o conteúdo, então o valor cobre o design e a montagem." });
+    fatores.push({ k: "Prazo", t: urgente ? `Prazo urgente: o projeto ganha prioridade na agenda e fica sem o desconto do briefing.` : pctPrazo ? `Prazo tranquilo: mais ${pctPrazo}% de desconto além do desconto do briefing.` : taxa ? `Prazo curto para o escopo: entra uma taxa de prioridade de ${Math.round(taxa * 100)}%.` : "Prazo dentro do normal, sem taxa extra." });
+    if (A.perfil === "pj") fatores.push({ k: "Tamanho da empresa", t: porteF ? `Empresas com ${String(A.porte).toLowerCase()} costumam ter mais pessoas opinando e aprovando, o que pede mais reuniões e rodadas. Por isso há um ajuste de ${Math.round(porteF * 100)}%.` : "Valores pensados para negócios pequenos, sem acréscimo." });
+    else fatores.push({ k: "Perfil", t: "Valores pensados para profissionais autônomos e pequenos negócios." });
+    fatores.push({ k: "Complexidade", t: ["", "Escopo enxuto e direto.", "Escopo com várias partes, que pede mais etapas de criação.", "Projeto completo, com várias entregas que precisam conversar entre si."][nivel] });
 
     return {
-      itens, projetoBase, mensalBase, taxa, taxaValor, cheio, desconto: P.descontoBriefing,
-      comDesconto, mensalDesc, cupom: cup, cupomValor, final, mensalFinal,
+      itens, projetoBase, porteValor, taxa, taxaValor, cheio, desconto: pctBriefing + pctPrazo, pctBriefing, pctPrazo, urgente,
+      comDesconto, mensalBase, mensalDesc, cupom: cup, cupomValor, final, mensalFinal, descontoTotal, linhas, tags, fatores,
       parcelas: P.parcelas && final ? P.parcelas : 0,
       diasProducao, prazo, padrao, minimo, desejado, status, aviso,
       complexidade: { nivel, nome: ["", "Baixa", "Média", "Alta"][nivel] },
